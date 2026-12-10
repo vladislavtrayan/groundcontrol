@@ -53,7 +53,7 @@ Your test assembly runs inside the `groundcontrol` service, which lives as long 
 
 Several test projects running at the same time share the container, just as they would share your machine.
 
-Before a run, GroundControl checks that the service mounts your test assembly and has `sh` and the right .NET runtime, and tells you which image to use if it doesn't. It then waits for your services to become healthy and for one-off jobs such as migrations to finish. If the `groundcontrol` service itself is stopped, it asks you to start it.
+Before a run, GroundControl checks that the service mounts your test assembly and has `sh` and the right .NET runtime, and tells you which image to use if it doesn't.
 
 ## Calling your tests from services
 

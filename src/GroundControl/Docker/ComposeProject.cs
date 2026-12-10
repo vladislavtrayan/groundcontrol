@@ -56,7 +56,6 @@ internal sealed class ComposeProject(DockerEngine docker, GroundControlOptions o
                 .Select(group => group.Key)
                 .FirstOrDefault()
             ?? throw new InvalidOperationException($"{this} is not running, start it: docker compose up --detach --build");
-        containers = await this.WaitUntilReadyAsync(containers, cancellationToken);
 
         var image = DotNetRuntimes.GetImage(assemblyPath);
         var declared = containers.Where(container => container.Service == service).ToList();
@@ -93,65 +92,6 @@ internal sealed class ComposeProject(DockerEngine docker, GroundControlOptions o
     }
 
     public override string ToString() => options.Project is { } project ? $"Docker Compose project {project}" : $"Docker Compose project in {directory}";
-
-    /// <summary>
-    /// Waits until the services of the project are healthy and its one-off services (e.g., migrations) have completed, as services do not
-    /// wait for each other: Docker Compose dependency conditions disable debugging of services in IDEs.
-    /// </summary>
-    /// <returns>The containers of the project once ready.</returns>
-    /// <remarks>
-    /// The tests service is waited for to run, not to be healthy; stopped (exited or dead), it does not start on its own, so it is not waited for.
-    /// </remarks>
-    private async Task<List<ComposeContainer>> WaitUntilReadyAsync(List<ComposeContainer> containers, CancellationToken cancellationToken)
-    {
-        if (options.ReadinessTimeout <= TimeSpan.Zero)
-        {
-            return containers;
-        }
-
-        var service = options.Container;
-        var deadline = DateTime.UtcNow + options.ReadinessTimeout;
-        while (true)
-        {
-            var waiting = containers
-                .Where(container => container.Service == service ? container.State != "running" : !container.IsReady)
-                .ToList();
-            if (waiting.Count == 0)
-            {
-                return containers;
-            }
-
-            var failed = waiting.Where(container => container.Service == service ? container.State is "exited" or "dead" : container.HasFailed).ToList();
-            if (failed.Count > 0 || DateTime.UtcNow > deadline)
-            {
-                var reported = failed.Count > 0 ? failed : waiting;
-                var hint = reported.Any(container => container.Service == service)
-                    ? $" Start the {service} service: docker compose up --detach {service}"
-                    : string.Empty;
-                throw new InvalidOperationException(
-                    $"{this} is not ready: {string.Join(", ", reported.Select(container => $"{container.Name} ({container.Status})"))}.{hint}");
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-            containers = await this.RefreshAsync(containers, waiting, cancellationToken);
-        }
-    }
-
-    /// <summary>
-    /// The containers with the waiting ones inspected again (the others cannot change the readiness); all of them again if a waiting one is gone
-    /// (e.g., recreated by Docker Compose).
-    /// </summary>
-    private async Task<List<ComposeContainer>> RefreshAsync(List<ComposeContainer> containers, List<ComposeContainer> waiting, CancellationToken cancellationToken)
-    {
-        var inspected = await docker.InspectContainersAsync(waiting.Select(container => container.Id), cancellationToken);
-        if (inspected.Contains(null))
-        {
-            return await this.GetContainersAsync(cancellationToken);
-        }
-
-        var refreshed = inspected.ToDictionary(container => container!.ID, container => ComposeContainer.From(container!, OperatingSystem.IsWindows()));
-        return containers.Select(container => refreshed.GetValueOrDefault(container.Id, container)).ToList();
-    }
 
     /// <summary>
     /// The containers of the services of the project (not one-off ones, of <c>docker compose run</c>): by the project name if known, otherwise

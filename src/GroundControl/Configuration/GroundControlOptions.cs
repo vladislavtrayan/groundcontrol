@@ -39,8 +39,7 @@ public sealed record GroundControlOptions
     public string? Network { get; init; }
 
     /// <summary>
-    /// How long to wait for the project to be ready: every service healthy (or running if it has no healthcheck), and one-off services
-    /// (e.g., migrations) completed successfully. Seconds, or a time span (e.g., <c>00:05:00</c>); <c>0</c> not to wait.
+    /// Docker Engine connection timeout.
     /// </summary>
     public TimeSpan ReadinessTimeout { get; init; } = TimeSpan.FromMinutes(5);
 
